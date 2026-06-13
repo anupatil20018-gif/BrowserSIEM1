@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BrowserSIEM — Security Monitor</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #0b0f14;
+      --surface: #121820;
+      --surface-2: #1a2230;
+      --border: #243044;
+      --text: #e8eef7;
+      --muted: #8b9cb3;
+      --dim: #5c6b80;
+      --accent: #3b82f6;
+      --green: #22c55e;
+      --yellow: #eab308;
+      --orange: #f97316;
+      --red: #ef4444;
+      --purple: #a855f7;
+    }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+
+    .shell { max-width: 1280px; margin: 0 auto; padding: 24px 20px 48px; }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+      margin-bottom: 28px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .brand-icon {
+      width: 44px; height: 44px;
+      background: linear-gradient(135deg, #1e3a5f, #0f172a);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      display: grid; place-items: center;
+      font-size: 22px;
+    }
+    .brand h1 { font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+    .brand p { font-size: 13px; color: var(--muted); margin-top: 2px; }
+
+    .live-pill {
+      display: flex; align-items: center; gap: 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 8px 14px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+    .live-dot {
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      animation: pulse 2s infinite;
+    }
+    .live-pill.offline .live-dot {
+      background: var(--red);
+      box-shadow: 0 0 8px var(--red);
+      animation: none;
+    }
+    .live-pill.offline { color: var(--red); }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.45; } }
+
+    /* Status banner */
+    .status-banner {
+      background: linear-gradient(90deg, rgba(34,197,94,0.12), rgba(59,130,246,0.08));
+      border: 1px solid rgba(34,197,94,0.25);
+      border-radius: 12px;
+      padding: 16px 20px;
+      margin-bottom: 24px;
+      display: flex;
+      align-items: flex-start;
+      gap: 14px;
+    }
+    .status-banner.warn {
+      background: linear-gradient(90deg, rgba(239,68,68,0.12), rgba(249,115,22,0.08));
+      border-color: rgba(239,68,68,0.3);
+    }
+    .status-banner .icon { font-size: 24px; line-height: 1; }
+    .status-banner h2 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+    .status-banner p { font-size: 13px; color: var(--muted); }
+
+    /* Metric cards */
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 900px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 480px) { .metrics { grid-template-columns: 1fr; } }
+
+    .metric {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px 18px 16px;
+      position: relative;
+      overflow: hidden;
+    }
+    .metric::after {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: var(--accent);
+      opacity: 0.7;
+    }
+    .metric.danger::after { background: var(--red); }
+    .metric.warning::after { background: var(--orange); }
+    .metric.safe::after { background: var(--green); }
+
+    .metric-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .metric-value {
+      font-size: 32px;
+      font-weight: 700;
+      line-height: 1;
+      letter-spacing: -0.03em;
+    }
+    .metric-hint {
+      font-size: 12px;
+      color: var(--dim);
+      margin-top: 8px;
+    }
+    .metric-value.red { color: var(--red); }
+    .metric-value.orange { color: var(--orange); }
+    .metric-value.blue { color: var(--accent); }
+    .metric-value.green { color: var(--green); }
+
+    /* Two-column layout */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.4fr;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 900px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    .activity-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) minmax(320px, 0.75fr);
+      gap: 16px;
+    }
+    @media (max-width: 980px) { .activity-grid { grid-template-columns: 1fr; } }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .panel-head {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .panel-head h3 { font-size: 14px; font-weight: 600; }
+    .panel-head span { font-size: 12px; color: var(--dim); }
+    .panel-body { padding: 16px 18px; }
+
+    /* Severity bars */
+    .severity-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+    .severity-row:last-child { margin-bottom: 0; }
+    .severity-label {
+      width: 72px;
+      font-size: 12px;
+      font-weight: 600;
+      flex-shrink: 0;
+    }
+    .severity-label.critical { color: var(--red); }
+    .severity-label.high { color: var(--orange); }
+    .severity-label.medium { color: var(--purple); }
+    .severity-label.low { color: var(--green); }
+
+    .bar-track {
+      flex: 1;
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 0.5s ease;
+      min-width: 0;
+    }
+    .bar-fill.critical { background: var(--red); }
+    .bar-fill.high { background: var(--orange); }
+    .bar-fill.medium { background: var(--purple); }
+    .bar-fill.low { background: var(--green); }
+
+    .severity-count {
+      width: 28px;
+      text-align: right;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    /* Threat types */
+    .type-list { display: flex; flex-direction: column; gap: 10px; }
+    .type-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .type-name { flex: 1; font-size: 13px; }
+    .type-desc { font-size: 11px; color: var(--dim); margin-top: 1px; }
+    .type-count {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent);
+      min-width: 24px;
+      text-align: right;
+    }
+    .engine-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+    }
+    .engine-chip {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .engine-chip strong {
+      display: block;
+      color: var(--text);
+      font-size: 12px;
+      margin-bottom: 2px;
+    }
+
+    /* Activity feed */
+    .feed { max-height: 520px; overflow-y: auto; }
+    .feed-item {
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--border);
+      transition: background 0.15s;
+      cursor: pointer;
+    }
+    .feed-item:last-child { border-bottom: none; }
+    .feed-item:hover { background: var(--surface-2); }
+    .feed-item.selected {
+      background: rgba(59,130,246,0.12);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+    .feed-item.new { animation: slideIn 0.4s ease; }
+    @keyframes slideIn {
+      from { background: rgba(59,130,246,0.15); }
+      to { background: transparent; }
+    }
+
+    .feed-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+    .feed-title { font-size: 14px; font-weight: 600; }
+    .feed-domain {
+      font-size: 13px;
+      color: var(--accent);
+      word-break: break-all;
+      margin-bottom: 6px;
+    }
+    .feed-reason {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+    .feed-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .feed-time { font-size: 11px; color: var(--dim); }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+    }
+    .badge-CRITICAL { background: rgba(239,68,68,0.15); color: var(--red); }
+    .badge-HIGH { background: rgba(249,115,22,0.15); color: var(--orange); }
+    .badge-MEDIUM { background: rgba(168,85,247,0.15); color: var(--purple); }
+    .badge-LOW { background: rgba(34,197,94,0.15); color: var(--green); }
+    .badge-BLOCKED { background: rgba(239,68,68,0.1); color: #fca5a5; border: 1px solid rgba(239,68,68,0.25); }
+    .badge-SCORE { background: var(--surface-2); color: var(--muted); }
+
+    .empty {
+      text-align: center;
+      padding: 48px 24px;
+      color: var(--dim);
+    }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; opacity: 0.6; }
+    .empty h4 { font-size: 15px; color: var(--muted); margin-bottom: 6px; }
+    .empty p { font-size: 13px; max-width: 360px; margin: 0 auto; }
+
+    /* Legend */
+    .legend {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+      margin-top: 16px;
+    }
+    .legend-item {
+      background: var(--surface-2);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+    }
+    .legend-item strong { display: block; font-size: 12px; margin-bottom: 2px; }
+    .legend-item span { color: var(--dim); font-size: 11px; }
+
+    .footer-note {
+      text-align: center;
+      font-size: 12px;
+      color: var(--dim);
+      margin-top: 24px;
+    }
+
+    .detail-empty {
+      min-height: 260px;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      color: var(--dim);
+      padding: 28px;
+    }
+    .detail-body { display: flex; flex-direction: column; gap: 14px; }
+    .detail-domain { font-size: 18px; font-weight: 700; word-break: break-word; }
+    .detail-url {
+      color: var(--muted);
+      font-size: 12px;
+      word-break: break-all;
+      padding: 10px;
+      background: var(--surface-2);
+      border-radius: 8px;
+    }
+    .detail-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    .detail-stat {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+    }
+    .detail-stat span {
+      display: block;
+      font-size: 10px;
+      color: var(--dim);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      margin-bottom: 4px;
+    }
+    .detail-stat strong { font-size: 14px; }
+    .indicator-list { display: flex; flex-direction: column; gap: 8px; }
+    .indicator {
+      padding: 9px 10px;
+      border-radius: 8px;
+      background: rgba(59,130,246,0.08);
+      border: 1px solid rgba(59,130,246,0.18);
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .action-row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .action-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 10px;
+      font: inherit;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .action-btn:hover { border-color: var(--accent); color: white; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon">🛡️</div>
+        <div>
+          <h1>BrowserSIEM Security Monitor</h1>
+          <p>Real-time protection for your browser</p>
+        </div>
+      </div>
+      <div class="live-pill" id="liveStatus">
+        <span class="live-dot"></span>
+        <span id="liveText">Connecting…</span>
+      </div>
+    </header>
+
+    <div class="status-banner" id="statusBanner">
+      <span class="icon">✅</span>
+      <div>
+        <h2 id="bannerTitle">You're protected</h2>
+        <p id="bannerDesc">BrowserSIEM is watching for suspicious websites, fake login pages, and malware. No threats detected yet.</p>
+      </div>
+    </div>
+
+    <section class="metrics">
+      <div class="metric">
+        <div class="metric-label">Threats detected</div>
+        <div class="metric-value blue" id="mTotal">—</div>
+        <div class="metric-hint">Suspicious sites found while browsing</div>
+      </div>
+      <div class="metric metric danger">
+        <div class="metric-label">Sites blocked</div>
+        <div class="metric-value red" id="mBlocked">—</div>
+        <div class="metric-hint">Dangerous pages stopped before they loaded</div>
+      </div>
+      <div class="metric metric warning">
+        <div class="metric-label">Needs attention</div>
+        <div class="metric-value orange" id="mUrgent">—</div>
+        <div class="metric-hint">Critical or high-risk alerts</div>
+      </div>
+      <div class="metric metric safe">
+        <div class="metric-label">Last 24 hours</div>
+        <div class="metric-value green" id="mRecent">—</div>
+        <div class="metric-hint">New alerts in the past day</div>
+      </div>
+    </section>
+
+    <div class="grid-2">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Threat severity</h3>
+          <span>How serious each alert is</span>
+        </div>
+        <div class="panel-body">
+          <div class="severity-row">
+            <span class="severity-label critical">Critical</span>
+            <div class="bar-track"><div class="bar-fill critical" id="barCritical" style="width:0%"></div></div>
+            <span class="severity-count" id="cntCritical">0</span>
+          </div>
+          <div class="severity-row">
+            <span class="severity-label high">High</span>
+            <div class="bar-track"><div class="bar-fill high" id="barHigh" style="width:0%"></div></div>
+            <span class="severity-count" id="cntHigh">0</span>
+          </div>
+          <div class="severity-row">
+            <span class="severity-label medium">Medium</span>
+            <div class="bar-track"><div class="bar-fill medium" id="barMedium" style="width:0%"></div></div>
+            <span class="severity-count" id="cntMedium">0</span>
+          </div>
+          <div class="severity-row">
+            <span class="severity-label low">Low</span>
+            <div class="bar-track"><div class="bar-fill low" id="barLow" style="width:0%"></div></div>
+            <span class="severity-count" id="cntLow">0</span>
+          </div>
+          <div class="legend">
+            <div class="legend-item"><strong>Critical</strong><span>Immediate danger — site was blocked</span></div>
+            <div class="legend-item"><strong>High</strong><span>Likely malicious — review carefully</span></div>
+            <div class="legend-item"><strong>Medium / Low</strong><span>Suspicious signs — monitor</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-head">
+          <h3>What we're finding</h3>
+          <span>Types of threats detected</span>
+        </div>
+        <div class="panel-body">
+          <div class="type-list" id="typeList"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="activity-grid">
+      <div class="panel">
+        <div class="panel-head">
+          <h3>Live activity feed</h3>
+          <span id="feedCount">0 events</span>
+        </div>
+        <div class="feed" id="feed">
+          <div class="empty" id="feedEmpty">
+            <div class="empty-icon">🔍</div>
+            <h4>No threats yet</h4>
+            <p>When BrowserSIEM detects something suspicious, it will show up here with a plain-English explanation.</p>
+          </div>
+        </div>
+      </div>
+
+      <aside class="panel">
+        <div class="panel-head">
+          <h3>Threat details</h3>
+          <span id="detailHint">Select an alert</span>
+        </div>
+        <div class="panel-body" id="detailPanel">
+          <div class="detail-empty">
+            <div>
+              <h4>Select a threat</h4>
+              <p>Click any alert to inspect its URL, score, confidence, indicators, and suggested response.</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+    </div>
+
+    <p class="footer-note">Dashboard updates automatically · Risk scores range from 0 (safe) to 100 (very dangerous)</p>
+  </div>
+
+  <script>
+    const TYPE_LABELS = {
+      PHISHING: { name: "Phishing", desc: "Fake login pages trying to steal passwords" },
+      HOMOGLYPH_PHISHING: { name: "Homoglyph phishing", desc: "Lookalike domains using Unicode or punycode tricks" },
+      MALWARE_DELIVERY: { name: "Malware download", desc: "Sites pushing harmful files" },
+      CRYPTOJACKING: { name: "Cryptojacking", desc: "Sites secretly mining crypto on your device" },
+      CREDENTIAL_THEFT: { name: "Credential theft", desc: "Forms sending your login to the wrong place" },
+      DRIVE_BY_DOWNLOAD: { name: "Drive-by download", desc: "Files downloaded without your consent" },
+      C2_COMMUNICATION: { name: "Remote control", desc: "Signs of malware talking to a command server" },
+      XSS_ACTIVITY: { name: "Script injection", desc: "Attempts to run malicious code in the browser" },
+      MALVERTISING: { name: "Malicious ads", desc: "Ad redirects leading to harmful content" },
+      BROWSER_EXPLOIT: { name: "Browser exploit", desc: "Payloads or exploit patterns targeting the browser" },
+      DATA_EXFILTRATION: { name: "Data exfiltration", desc: "Sensitive form data leaving for a suspicious endpoint" },
+      TECH_SUPPORT_SCAM: { name: "Support scam", desc: "Fake security warnings pressuring the user to call or click" },
+      CLICKJACKING: { name: "Clickjacking", desc: "Hidden frames or overlays trying to hijack clicks" },
+      SUSPICIOUS_DOMAIN: { name: "Suspicious domain", desc: "Random, deceptive, or throwaway-looking hostnames" },
+      EXTENSION_ABUSE: { name: "Extension abuse", desc: "Pages pushing risky browser permissions or extensions" },
+    };
+
+    const SEVERITY_HINT = {
+      CRITICAL: "Immediate danger",
+      HIGH: "Likely malicious",
+      MEDIUM: "Suspicious activity",
+      LOW: "Minor concern",
+    };
+
+    let threats = [];
+    let selectedThreatId = null;
+    let ws = null;
+    let reconnectTimer = null;
+
+    function friendlyType(key) {
+      return TYPE_LABELS[key] || { name: key.replace(/_/g, " "), desc: "Suspicious activity detected" };
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, c => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[c]));
+    }
+
+    function formatTime(ts) {
+      const d = new Date(ts);
+      const diff = Math.floor((Date.now() - d) / 1000);
+      if (diff < 10) return "Just now";
+      if (diff < 60) return `${diff}s ago`;
+      if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
+      if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
+      return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+    }
+
+    function isRecent(ts) {
+      return Date.now() - new Date(ts) < 86400000;
+    }
+
+    function setLive(online, text) {
+      const pill = document.getElementById("liveStatus");
+      const label = document.getElementById("liveText");
+      pill.classList.toggle("offline", !online);
+      label.textContent = text;
+    }
+
+    function updateBanner(stats) {
+      const banner = document.getElementById("statusBanner");
+      const title = document.getElementById("bannerTitle");
+      const desc = document.getElementById("bannerDesc");
+      const urgent = (stats.severity?.CRITICAL || 0) + (stats.severity?.HIGH || 0);
+
+      if (stats.total_threats === 0) {
+        banner.className = "status-banner";
+        banner.querySelector(".icon").textContent = "✅";
+        title.textContent = "You're protected";
+        desc.textContent = "BrowserSIEM is watching for suspicious websites, fake login pages, and malware. No threats detected yet.";
+      } else if (urgent > 0) {
+        banner.className = "status-banner warn";
+        banner.querySelector(".icon").textContent = "⚠️";
+        title.textContent = `${urgent} serious alert${urgent > 1 ? "s" : ""} need your attention`;
+        desc.textContent = `${stats.blocked} site${stats.blocked !== 1 ? "s were" : " was"} blocked automatically. Review the activity feed below for details.`;
+      } else {
+        banner.className = "status-banner";
+        banner.querySelector(".icon").textContent = "🛡️";
+        title.textContent = "Monitoring active — minor alerts only";
+        desc.textContent = `${stats.total_threats} suspicious site${stats.total_threats !== 1 ? "s" : ""} flagged so far. Nothing critical right now.`;
+      }
+    }
+
+    function updateMetrics(stats, threatList) {
+      document.getElementById("mTotal").textContent = stats.total_threats;
+      document.getElementById("mBlocked").textContent = stats.blocked;
+      document.getElementById("mUrgent").textContent =
+        (stats.severity?.CRITICAL || 0) + (stats.severity?.HIGH || 0);
+      document.getElementById("mRecent").textContent =
+        threatList.filter(t => isRecent(t.timestamp)).length;
+
+      updateBanner(stats);
+
+      const sev = stats.severity || {};
+      const max = Math.max(sev.CRITICAL || 0, sev.HIGH || 0, sev.MEDIUM || 0, sev.LOW || 0, 1);
+
+      ["Critical", "High", "Medium", "Low"].forEach(level => {
+        const key = level.toUpperCase();
+        const val = sev[key] || 0;
+        document.getElementById(`cnt${level}`).textContent = val;
+        document.getElementById(`bar${level}`).style.width = `${(val / max) * 100}%`;
+      });
+    }
+
+    function renderTypes(byType) {
+      const el = document.getElementById("typeList");
+      const entries = Object.entries(byType || {}).sort((a, b) => b[1] - a[1]);
+
+      if (entries.length === 0) {
+        el.innerHTML = `
+          <div class="engine-grid">
+            ${Object.values(TYPE_LABELS).map(t => `
+              <div class="engine-chip">
+                <strong>${escapeHtml(t.name)}</strong>
+                ${escapeHtml(t.desc)}
+              </div>`).join("")}
+          </div>`;
+        return;
+      }
+
+      el.innerHTML = entries.map(([key, count]) => {
+        const t = friendlyType(key);
+        return `
+          <div class="type-item">
+            <div class="type-name">
+              <div>${t.name}</div>
+              <div class="type-desc">${t.desc}</div>
+            </div>
+            <div class="type-count">${count}</div>
+          </div>`;
+      }).join("");
+    }
+
+    function renderFeed(highlightId) {
+      const feed = document.getElementById("feed");
+      const empty = document.getElementById("feedEmpty");
+      document.getElementById("feedCount").textContent = `${threats.length} event${threats.length !== 1 ? "s" : ""}`;
+
+      if (threats.length === 0) {
+        empty.style.display = "";
+        feed.querySelectorAll(".feed-item").forEach(n => n.remove());
+        renderDetails(null);
+        return;
+      }
+
+      empty.style.display = "none";
+      if (!selectedThreatId || !threats.some(t => t.id === selectedThreatId)) {
+        selectedThreatId = threats[0].id;
+      }
+
+      feed.innerHTML = threats.map(t => {
+        const type = friendlyType(t.attack_type);
+        const isNew = t.id === highlightId;
+        const isSelected = t.id === selectedThreatId;
+        return `
+          <div class="feed-item${isNew ? " new" : ""}${isSelected ? " selected" : ""}" data-id="${escapeHtml(t.id)}">
+            <div class="feed-top">
+              <span class="feed-title">${escapeHtml(type.name)}</span>
+              <span>
+                <span class="badge badge-${escapeHtml(t.severity)}">${escapeHtml(t.severity)}</span>
+                ${t.blocked ? '<span class="badge badge-BLOCKED">Blocked</span>' : ""}
+              </span>
+            </div>
+            <div class="feed-domain">${escapeHtml(t.domain)}</div>
+            <div class="feed-reason">${escapeHtml(t.reason || type.desc)}</div>
+            <div class="feed-meta">
+              <span class="badge badge-SCORE">Danger: ${escapeHtml(t.risk_score)}/100 · ${escapeHtml(SEVERITY_HINT[t.severity] || t.severity)}</span>
+              <span class="feed-time">${formatTime(t.timestamp)}</span>
+            </div>
+          </div>`;
+      }).join("") + empty.outerHTML;
+
+      document.getElementById("feedEmpty").style.display = "none";
+      feed.querySelectorAll(".feed-item").forEach(item => {
+        item.addEventListener("click", () => {
+          selectedThreatId = item.dataset.id;
+          renderFeed();
+        });
+      });
+      renderDetails(threats.find(t => t.id === selectedThreatId));
+    }
+
+    function renderDetails(t) {
+      const panel = document.getElementById("detailPanel");
+      const hint = document.getElementById("detailHint");
+      if (!t) {
+        hint.textContent = "Select an alert";
+        panel.innerHTML = `
+          <div class="detail-empty">
+            <div>
+              <h4>Select a threat</h4>
+              <p>Click any alert to inspect its URL, score, confidence, indicators, and suggested response.</p>
+            </div>
+          </div>`;
+        return;
+      }
+
+      const type = friendlyType(t.attack_type);
+      const confidence = Math.round((Number(t.confidence || 0)) * 100);
+      const indicators = Array.isArray(t.indicators) && t.indicators.length ? t.indicators : [t.reason || type.desc];
+      const action = t.blocked
+        ? "Keep blocked unless you fully trust this domain."
+        : t.severity === "HIGH" || t.severity === "CRITICAL"
+          ? "Review before continuing and avoid submitting credentials."
+          : "Monitor this domain and inspect page behavior if it repeats.";
+
+      hint.textContent = `${t.severity} · ${formatTime(t.timestamp)}`;
+      panel.innerHTML = `
+        <div class="detail-body">
+          <div>
+            <div class="detail-domain">${escapeHtml(t.domain)}</div>
+            <div class="detail-url">${escapeHtml(t.url || "Full URL not stored for this older alert")}</div>
+          </div>
+          <div class="detail-grid">
+            <div class="detail-stat"><span>Attack type</span><strong>${escapeHtml(type.name)}</strong></div>
+            <div class="detail-stat"><span>Severity</span><strong>${escapeHtml(t.severity)}</strong></div>
+            <div class="detail-stat"><span>Risk score</span><strong>${escapeHtml(t.risk_score)}/100</strong></div>
+            <div class="detail-stat"><span>Confidence</span><strong>${confidence || "N/A"}%</strong></div>
+          </div>
+          <div>
+            <div class="metric-label">Why it was flagged</div>
+            <div class="indicator-list">
+              ${indicators.map(i => `<div class="indicator">${escapeHtml(i)}</div>`).join("")}
+            </div>
+          </div>
+          <div>
+            <div class="metric-label">Recommended response</div>
+            <div class="indicator">${escapeHtml(action)}</div>
+          </div>
+          <div class="action-row">
+            <button class="action-btn" type="button" data-action="copy-url">Copy URL</button>
+            <button class="action-btn" type="button" data-action="open-url">Open carefully</button>
+          </div>
+        </div>`;
+
+      panel.querySelector('[data-action="copy-url"]')?.addEventListener("click", () => {
+        navigator.clipboard?.writeText(t.url || t.domain);
+      });
+      panel.querySelector('[data-action="open-url"]')?.addEventListener("click", () => {
+        if (t.url) window.open(t.url, "_blank", "noopener");
+      });
+    }
+
+    async function loadData() {
+      try {
+        const [statsRes, threatsRes] = await Promise.all([
+          fetch("/stats"),
+          fetch("/threats?limit=100"),
+        ]);
+        if (!statsRes.ok || !threatsRes.ok) throw new Error("API error");
+
+        const stats = await statsRes.json();
+        threats = await threatsRes.json();
+
+        updateMetrics(stats, threats);
+        renderTypes(stats.by_type);
+        renderFeed();
+        setLive(true, "Live monitoring");
+      } catch {
+        setLive(false, "Backend offline");
+      }
+    }
+
+    function connectWs() {
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      ws = new WebSocket(`${proto}://${location.host}/ws`);
+
+      ws.onopen = () => {
+        setLive(true, "Live monitoring");
+        ws.send("ping");
+      };
+
+      ws.onmessage = (ev) => {
+        if (ev.data === "pong") return;
+        try {
+          const msg = JSON.parse(ev.data);
+          if (msg.type === "threat") {
+            threats.unshift({
+              id: msg.id,
+              url: msg.url,
+              domain: msg.domain,
+              attack_type: msg.attack_type,
+              severity: msg.severity,
+              risk_score: msg.risk_score,
+              confidence: msg.confidence,
+              reason: msg.reason,
+              indicators: msg.indicators,
+              blocked: msg.blocked,
+              timestamp: msg.timestamp,
+            });
+            if (threats.length > 100) threats.pop();
+            loadData().then(() => renderFeed(msg.id));
+          }
+        } catch {}
+      };
+
+      ws.onclose = () => {
+        setLive(false, "Reconnecting…");
+        reconnectTimer = setTimeout(connectWs, 3000);
+      };
+
+      ws.onerror = () => ws.close();
+    }
+
+    loadData();
+    connectWs();
+    setInterval(loadData, 15000);
+  </script>
+</body>
+</html>

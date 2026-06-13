@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>BrowserSIEM</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { width: 340px; font-family: system-ui, -apple-system, sans-serif; background: #0d1117; color: #e6edf3; }
+
+    .header {
+      background: #161b22;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid #21262d;
+    }
+    .logo { font-size: 22px; line-height: 1; }
+    .title { font-size: 14px; font-weight: 600; }
+    .status { font-size: 11px; color: #3fb950; margin-top: 2px; }
+    .status.offline { color: #f85149; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 8px;
+      padding: 12px;
+    }
+    .stat {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-radius: 8px;
+      padding: 10px 8px;
+      text-align: center;
+    }
+    .stat-num { font-size: 24px; font-weight: 700; line-height: 1; }
+    .stat-label { font-size: 10px; color: #8b949e; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+    .num-red    { color: #f85149; }
+    .num-orange { color: #d29922; }
+    .num-blue   { color: #58a6ff; }
+
+    .section { padding: 0 12px 12px; }
+    .section-title {
+      font-size: 10px;
+      font-weight: 600;
+      color: #8b949e;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 8px;
+    }
+
+    .threat {
+      background: #161b22;
+      border: 1px solid #21262d;
+      border-left: 3px solid #373e47;
+      border-radius: 6px;
+      padding: 9px 10px;
+      margin-bottom: 6px;
+    }
+    .threat.CRITICAL { border-left-color: #f85149; }
+    .threat.HIGH     { border-left-color: #d29922; }
+    .threat.MEDIUM   { border-left-color: #a371f7; }
+    .threat.LOW      { border-left-color: #3fb950; }
+
+    .threat-row { display: flex; justify-content: space-between; align-items: center; }
+    .threat-type { font-size: 12px; font-weight: 600; }
+    .badge {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      letter-spacing: 0.03em;
+    }
+    .badge-CRITICAL { background: #3d1a1a; color: #f85149; }
+    .badge-HIGH     { background: #3d2800; color: #d29922; }
+    .badge-MEDIUM   { background: #271d3e; color: #a371f7; }
+    .badge-LOW      { background: #0d2215; color: #3fb950; }
+    .badge-BLOCKED  { background: #1c2128; color: #8b949e; margin-left: 4px; }
+
+    .threat-domain { font-size: 11px; color: #8b949e; margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .threat-time   { font-size: 10px; color: #484f58; margin-top: 2px; }
+
+    .empty { text-align: center; color: #484f58; padding: 20px 0; font-size: 12px; }
+    .blocked-site {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: #161b22;
+      border: 1px solid #3d1a1a;
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 6px;
+    }
+    .blocked-name {
+      font-size: 11px;
+      color: #f0a18e;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .mini-btn {
+      flex-shrink: 0;
+      border: 1px solid #30363d;
+      background: #1c2128;
+      color: #58a6ff;
+      border-radius: 5px;
+      padding: 4px 7px;
+      font-size: 10px;
+      cursor: pointer;
+    }
+
+    .footer {
+      border-top: 1px solid #21262d;
+      padding: 10px 12px;
+      display: flex;
+      justify-content: space-between;
+    }
+    .btn { font-size: 11px; color: #58a6ff; background: none; border: none; cursor: pointer; padding: 0; }
+    .btn:hover { text-decoration: underline; }
+    .btn-danger { color: #8b949e; }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <span class="logo">🛡️</span>
+    <div>
+      <div class="title">BrowserSIEM</div>
+      <div class="status" id="status">● Monitoring</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="stat">
+      <div class="stat-num num-blue" id="total">—</div>
+      <div class="stat-label">Threats</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num num-red" id="critical">—</div>
+      <div class="stat-label">Critical</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num num-orange" id="blocked">—</div>
+      <div class="stat-label">Blocked</div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Recent detections</div>
+    <div id="list"></div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Blocked sites</div>
+    <div id="blockedList"></div>
+  </div>
+
+  <div class="footer">
+    <button class="btn" id="dashBtn">Dashboard ↗</button>
+    <button class="btn btn-danger" id="clearBtn">Clear</button>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
